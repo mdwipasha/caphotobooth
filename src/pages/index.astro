@@ -1,0 +1,9 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PhotoboothApp from '../components/PhotoboothApp';
+import '../styles/global.css';
+---
+
+<Layout>
+	<PhotoboothApp client:only="react" />
+</Layout>
