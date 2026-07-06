@@ -308,6 +308,21 @@ export default function PhotoboothApp() {
 		clearEffects();
 	};
 
+	const toggleAllEffects = (enable: boolean) => {
+		setSettings((current) => {
+			const nextEnabled = { ...current.enabledEffects };
+			EFFECTS.forEach((effect) => {
+				nextEnabled[effect.id] = enable;
+			});
+			return {
+				...current,
+				enabledEffects: nextEnabled,
+			};
+		});
+		clearEffects();
+		toast.message(enable ? "Semua effect diaktifkan." : "Semua effect dinonaktifkan.");
+	};
+
 	useEffect(() => {
 		const canvas = canvasRef.current;
 		const video = videoRef.current;
@@ -515,62 +530,61 @@ export default function PhotoboothApp() {
 										</button>
 									</div>
 
-									{/* Layout selector on left, visual preview on right */}
-									<div className="mb-4 grid grid-cols-1 md:grid-cols-[1fr_240px] gap-6 items-start">
-										<div>
-											{gridFrameType === "default" ? (
-												<div className="grid grid-cols-2 gap-3">
-													{DEFAULT_FRAME_OPTIONS.map((opt) => (
-														<button
-															key={opt.shots}
-															className={`flex flex-col items-center gap-2 rounded-2xl border-4 border-black p-3 font-black transition ${selectedDefaultShots === opt.shots
-																	? "bg-[var(--sun)] shadow-[2px_2px_0_#000]"
-																	: "bg-white hover:bg-[var(--paper)]"
-																}`}
-															onClick={() => setSelectedDefaultShots(opt.shots)}
+									{/* Layout selector */}
+									<div className="mb-4">
+										{gridFrameType === "default" ? (
+											<div className="grid grid-cols-2 gap-3">
+												{DEFAULT_FRAME_OPTIONS.map((opt) => (
+													<button
+														key={opt.shots}
+														className={`flex flex-col items-center gap-2 rounded-2xl border-4 border-black p-3 font-black transition ${selectedDefaultShots === opt.shots
+																? "bg-[var(--sun)] shadow-[2px_2px_0_#000]"
+																: "bg-white hover:bg-[var(--paper)]"
+															}`}
+														onClick={() => setSelectedDefaultShots(opt.shots)}
+													>
+														{getFrameMiniIcon(opt.shots === 4 ? "grid-4" : "grid-6")}
+														<span className="text-base mt-1">{opt.label}</span>
+														<span className="text-xs font-normal opacity-60 text-center">{opt.description}</span>
+													</button>
+												))}
+											</div>
+										) : (
+											<div className="grid grid-cols-1 gap-2 max-h-[220px] overflow-y-auto pr-1">
+												{CUSTOM_FRAMES.map((frame) => (
+													<button
+														key={frame.id}
+														className={`flex items-center gap-3 rounded-2xl border-4 border-black p-3 font-black transition text-left ${selectedCustomFrameId === frame.id
+																? "shadow-[2px_2px_0_#000]"
+																: "bg-white hover:bg-[var(--paper)]"
+															}`}
+														style={
+															selectedCustomFrameId === frame.id
+																? { background: frame.accent }
+																: {}
+														}
+														onClick={() => setSelectedCustomFrameId(frame.id)}
+													>
+														{getFrameMiniIcon(frame.layout)}
+														<div className="flex-1 min-w-0">
+															<div className="text-sm leading-tight">{frame.name}</div>
+															<div className="text-xs font-normal opacity-60 leading-tight mt-0.5">{frame.description}</div>
+														</div>
+														<div
+															className="rounded-lg border-2 border-black px-2 py-0.5 text-xs font-black bg-white"
 														>
-															{getFrameMiniIcon(opt.shots === 4 ? "grid-4" : "grid-6")}
-															<span className="text-base mt-1">{opt.label}</span>
-															<span className="text-xs font-normal opacity-60">{opt.description}</span>
-														</button>
-													))}
-												</div>
-											) : (
-												<div className="grid grid-cols-1 gap-2 max-h-[300px] overflow-y-auto pr-1">
-													{CUSTOM_FRAMES.map((frame) => (
-														<button
-															key={frame.id}
-															className={`flex items-center gap-3 rounded-2xl border-4 border-black p-3 font-black transition text-left ${selectedCustomFrameId === frame.id
-																	? "shadow-[2px_2px_0_#000]"
-																	: "bg-white hover:bg-[var(--paper)]"
-																}`}
-															style={
-																selectedCustomFrameId === frame.id
-																	? { background: frame.accent }
-																	: {}
-															}
-															onClick={() => setSelectedCustomFrameId(frame.id)}
-														>
-															{getFrameMiniIcon(frame.layout)}
-															<div className="flex-1 min-w-0">
-																<div className="text-sm leading-tight">{frame.name}</div>
-																<div className="text-xs font-normal opacity-60 leading-tight mt-0.5">{frame.description}</div>
-															</div>
-															<div
-																className="rounded-lg border-2 border-black px-2 py-0.5 text-xs font-black"
-																style={{ background: frame.accent }}
-															>
-																{frame.slots} foto
-															</div>
-														</button>
-													))}
-												</div>
-											)}
-										</div>
+															{frame.slots} foto
+														</div>
+													</button>
+												))}
+											</div>
+										)}
+									</div>
 
-										<div className="flex flex-col items-center justify-center">
-											<FramePreview layout={currentLayout} />
-										</div>
+									{/* Visual Layout Preview (rendered underneath selector) */}
+									<div className="mb-4 flex flex-col items-center justify-center p-3 rounded-2xl border-4 border-black bg-[var(--paper)]">
+										<div className="text-xs uppercase font-black mb-3 tracking-wide text-neutral-500">Pratinjau Hasil Frame</div>
+										<FramePreview layout={currentLayout} />
 									</div>
 
 									{/* Summary + Start button */}
@@ -704,6 +718,22 @@ export default function PhotoboothApp() {
 									transition={{ duration: 0.22, ease: "easeInOut" }}
 									className="overflow-hidden"
 								>
+									{/* Master Toggle Buttons */}
+									<div className="flex gap-2 px-4 pb-3">
+										<button
+											className="flex-1 py-1.5 rounded-xl border-3 border-black font-black text-xs uppercase bg-[var(--leaf)] transition hover:-translate-y-0.5 active:translate-y-0.5"
+											onClick={() => toggleAllEffects(true)}
+										>
+											ON Semua
+										</button>
+										<button
+											className="flex-1 py-1.5 rounded-xl border-3 border-black font-black text-xs uppercase bg-[var(--pop)] transition hover:-translate-y-0.5 active:translate-y-0.5"
+											onClick={() => toggleAllEffects(false)}
+										>
+											OFF Semua
+										</button>
+									</div>
+
 									<div className="grid grid-cols-2 gap-3 px-4 pb-4">
 										{EFFECTS.map((effect) => (
 											<div
