@@ -104,7 +104,7 @@ function toHandPose(
 	return {
 		id,
 		handedness: handedness === "Left" || handedness === "Right" ? handedness : "Unknown",
-		landmarks,
+		landmarks: landmarks as any,
 		indexTip,
 		thumbTip: toPoint(landmarks[4]),
 		middleTip: toPoint(landmarks[12]),

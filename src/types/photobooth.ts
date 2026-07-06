@@ -48,7 +48,11 @@ export type BrushStyle = "Neon" | "Rainbow" | "Marker" | "Chalk" | "Brush" | "Fi
 
 export type CameraResolution = "640x480" | "1280x720" | "1920x1080";
 
-export type CountdownSeconds = 3 | 5 | 10;
+export type CountdownSeconds = 3 | 5 | 10 | 15;
+
+export type CloneShotCount = 2 | 3 | 4 | 6;
+
+export type GridFrameType = "default" | "custom";
 
 export type PhotoboothSettings = {
 	mirror: boolean;
@@ -60,7 +64,12 @@ export type PhotoboothSettings = {
 	particleCount: number;
 	resolution: CameraResolution;
 	countdown: CountdownSeconds;
+	cloneShots: CloneShotCount;
+	cloneDelayMs: number;
+	enabledEffects: Record<EffectId, boolean>;
 	sound: boolean;
+	gridFrameType: GridFrameType;
+	customFrameId: string | null;
 };
 
 export type HandPose = {

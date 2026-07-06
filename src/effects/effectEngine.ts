@@ -41,8 +41,17 @@ export function renderEffects(
 	for (const hand of frame.hands) {
 		const tip = toCanvas(hand.indexTip, width, height);
 		drawHandSkeleton(ctx, hand.landmarks, width, height);
+		const activeEffectEnabled = settings.enabledEffects[frame.activeEffect];
+		const canDrawStroke =
+			activeEffectEnabled &&
+			((frame.activeEffect === "neon" && settings.enabledEffects.neon) ||
+				(frame.activeEffect === "rainbow" && settings.enabledEffects.rainbow) ||
+				frame.activeEffect === "fire" ||
+				frame.activeEffect === "snow" ||
+				frame.activeEffect === "water" ||
+				frame.activeEffect === "particle");
 
-		if (hand.gesture === "Index Finger" || hand.gesture === "Pinch" || hand.gesture === "Peace") {
+		if (canDrawStroke && (hand.gesture === "Index Finger" || hand.gesture === "Pinch" || hand.gesture === "Peace")) {
 			strokes.push({
 				x: tip.x,
 				y: tip.y,
@@ -52,26 +61,36 @@ export function renderEffects(
 			});
 		}
 
-		if (hand.speed > 0.42) spawnParticles(tip.x, tip.y, "spark", Math.round(settings.particleCount * 0.35));
-		if (frame.activeEffect === "heart" || hand.gesture === "Pinch") spawnParticles(tip.x, tip.y, "heart", 3);
-		if (frame.activeEffect === "fire") spawnParticles(tip.x, tip.y, "fire", 5);
-		if (frame.activeEffect === "snow") spawnParticles(tip.x, tip.y, "snow", 4);
-		if (frame.activeEffect === "magic") spawnParticles(tip.x, tip.y, "magic", 6);
-		if (frame.activeEffect === "water") spawnParticles(tip.x, tip.y, "water", 5);
-		if (frame.activeEffect === "flower") spawnParticles(tip.x, tip.y, "flower", 3);
-		if (frame.activeEffect === "bubble") spawnParticles(tip.x, tip.y, "bubble", 3);
-		if (frame.activeEffect === "cloud") spawnParticles(tip.x, tip.y, "cloud", 2);
-		if (frame.activeEffect === "leaf") spawnParticles(tip.x, tip.y, "leaf", 3);
-		if (frame.activeEffect === "butterfly") spawnParticles(tip.x, tip.y, "butterfly", 2);
-		if (frame.activeEffect === "particle") spawnParticles(tip.x, tip.y, "particle", Math.round(settings.particleCount * 0.5));
-		if (frame.activeEffect === "portal") drawPortal(ctx, tip.x, tip.y, width, height);
+		if (settings.enabledEffects.spark && hand.speed > 0.42) {
+			spawnParticles(tip.x, tip.y, "spark", Math.round(settings.particleCount * 0.35));
+		}
+		if (settings.enabledEffects.heart && ((activeEffectEnabled && frame.activeEffect === "heart") || hand.gesture === "Pinch")) {
+			spawnParticles(tip.x, tip.y, "heart", 3);
+		}
+		if (activeEffectEnabled && frame.activeEffect === "fire") spawnParticles(tip.x, tip.y, "fire", 5);
+		if (activeEffectEnabled && frame.activeEffect === "snow") spawnParticles(tip.x, tip.y, "snow", 4);
+		if (activeEffectEnabled && frame.activeEffect === "magic") spawnParticles(tip.x, tip.y, "magic", 6);
+		if (activeEffectEnabled && frame.activeEffect === "water") spawnParticles(tip.x, tip.y, "water", 5);
+		if (activeEffectEnabled && frame.activeEffect === "flower") spawnParticles(tip.x, tip.y, "flower", 3);
+		if (activeEffectEnabled && frame.activeEffect === "bubble") spawnParticles(tip.x, tip.y, "bubble", 3);
+		if (activeEffectEnabled && frame.activeEffect === "cloud") spawnParticles(tip.x, tip.y, "cloud", 2);
+		if (activeEffectEnabled && frame.activeEffect === "leaf") spawnParticles(tip.x, tip.y, "leaf", 3);
+		if (activeEffectEnabled && frame.activeEffect === "butterfly") spawnParticles(tip.x, tip.y, "butterfly", 2);
+		if (activeEffectEnabled && frame.activeEffect === "particle") {
+			spawnParticles(tip.x, tip.y, "particle", Math.round(settings.particleCount * 0.5));
+		}
+		if (activeEffectEnabled && frame.activeEffect === "portal") drawPortal(ctx, tip.x, tip.y, width, height);
 	}
 
 	if (frame.events.includes("Open Palm")) clearEffects();
-	if (frame.events.includes("Clap")) burst(width / 2, height * 0.42, "fireworks", settings.particleCount * 3);
-	if (frame.events.includes("Double Hand")) burst(width / 2, height * 0.52, "confetti", settings.particleCount * 2);
-	if (frame.events.includes("Pinch")) spawnBalloon(frame, width, height);
-	if (frame.primaryGesture === "Open Palm" && frame.timestamp - lastExplosionAt > 900) {
+	if (settings.enabledEffects.fireworks && frame.events.includes("Clap")) {
+		burst(width / 2, height * 0.42, "fireworks", settings.particleCount * 3);
+	}
+	if (settings.enabledEffects.particle && frame.events.includes("Double Hand")) {
+		burst(width / 2, height * 0.52, "confetti", settings.particleCount * 2);
+	}
+	if (settings.enabledEffects.balloon && frame.events.includes("Pinch")) spawnBalloon(frame, width, height);
+	if (settings.enabledEffects.spark && frame.primaryGesture === "Open Palm" && frame.timestamp - lastExplosionAt > 900) {
 		burst(width / 2, height / 2, "spark", settings.particleCount * 2);
 		lastExplosionAt = frame.timestamp;
 	}
@@ -88,14 +107,95 @@ export function composeCapture(video: HTMLVideoElement, effectCanvas: HTMLCanvas
 	if (!ctx) return "";
 
 	if (mirror) {
-		ctx.translate(canvas.width, 0);
-		ctx.scale(-1, 1);
+		drawMirrored(ctx, video, canvas.width, canvas.height);
+		drawMirrored(ctx, effectCanvas, canvas.width, canvas.height);
+	} else {
+		ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+		ctx.drawImage(effectCanvas, 0, 0, canvas.width, canvas.height);
 	}
-	ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-	if (mirror) {
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
+	return canvas.toDataURL("image/png");
+}
+
+export async function composeCloneCapture(
+	frameUrls: string[],
+	frameType: "default" | "custom" = "default",
+	customFrameId?: string | null,
+): Promise<string> {
+	if (frameUrls.length === 0) return "";
+	const images = await Promise.all(frameUrls.map(loadImage));
+	const canvas = document.createElement("canvas");
+	const ctx = canvas.getContext("2d");
+	if (!ctx) return "";
+
+	if (frameType === "custom" && customFrameId) {
+		return composeCustomFrame(ctx, canvas, images, customFrameId);
 	}
-	ctx.drawImage(effectCanvas, 0, 0, canvas.width, canvas.height);
+
+	// Default frame: 4 or 6 photos in grid
+	if (images.length <= 4) {
+		canvas.width = 1600;
+		canvas.height = 1150;
+		ctx.fillStyle = "#FFF8E8";
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+		drawPhotoboothGrid(ctx, images.slice(0, 4), canvas.width, canvas.height);
+		drawCloneFrame(ctx, canvas.width, canvas.height, images.length);
+	} else {
+		canvas.width = 1600;
+		canvas.height = 1600;
+		ctx.fillStyle = "#FFF8E8";
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+		drawGrid6(ctx, images.slice(0, 6), canvas.width, canvas.height);
+		drawDefaultFrame6(ctx, canvas.width, canvas.height, images.length);
+	}
+	return canvas.toDataURL("image/png");
+}
+
+function composeCustomFrame(
+	ctx: CanvasRenderingContext2D,
+	canvas: HTMLCanvasElement,
+	images: HTMLImageElement[],
+	frameId: string,
+): string {
+	switch (frameId) {
+		case "polaroid-duo":
+			canvas.width = 900;
+			canvas.height = 1300;
+			drawPolaroidDuo(ctx, images.slice(0, 2), canvas.width, canvas.height);
+			break;
+		case "film-strip":
+			canvas.width = 560;
+			canvas.height = 1600;
+			drawFilmStrip(ctx, images.slice(0, 3), canvas.width, canvas.height);
+			break;
+		case "magazine-split":
+			canvas.width = 1200;
+			canvas.height = 1400;
+			drawMagazineSplit(ctx, images.slice(0, 3), canvas.width, canvas.height);
+			break;
+		case "classic-grid":
+			canvas.width = 1600;
+			canvas.height = 1150;
+			ctx.fillStyle = "#F0F6FF";
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			drawPhotoboothGrid(ctx, images.slice(0, 4), canvas.width, canvas.height);
+			drawCloneFrame(ctx, canvas.width, canvas.height, images.length);
+			break;
+		case "collage-6":
+			canvas.width = 1600;
+			canvas.height = 1600;
+			ctx.fillStyle = "#F0FFF4";
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			drawGrid6(ctx, images.slice(0, 6), canvas.width, canvas.height);
+			drawDefaultFrame6(ctx, canvas.width, canvas.height, images.length);
+			break;
+		default:
+			canvas.width = 1600;
+			canvas.height = 1150;
+			ctx.fillStyle = "#FFF8E8";
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			drawPhotoboothGrid(ctx, images.slice(0, 4), canvas.width, canvas.height);
+			drawCloneFrame(ctx, canvas.width, canvas.height, images.length);
+	}
 	return canvas.toDataURL("image/png");
 }
 
@@ -183,18 +283,15 @@ function updateParticles(ctx: CanvasRenderingContext2D) {
 
 function drawParticle(ctx: CanvasRenderingContext2D, particle: Particle) {
 	if (particle.kind === "heart") {
-		ctx.font = `${particle.size * 3}px Arial`;
-		ctx.fillText("♥", particle.x, particle.y);
+		drawHeart(ctx, particle.x, particle.y, particle.size);
 		return;
 	}
 	if (particle.kind === "flower") {
-		ctx.font = `${particle.size * 3}px Arial`;
-		ctx.fillText("✿", particle.x, particle.y);
+		drawFlower(ctx, particle.x, particle.y, particle.size);
 		return;
 	}
 	if (particle.kind === "butterfly") {
-		ctx.font = `${particle.size * 3}px Arial`;
-		ctx.fillText("✦", particle.x, particle.y);
+		drawButterfly(ctx, particle.x, particle.y, particle.size);
 		return;
 	}
 	if (particle.kind === "leaf") {
@@ -286,4 +383,374 @@ function toCanvas(point: Point | { x: number; y: number }, width: number, height
 		x: point.x * width,
 		y: point.y * height,
 	};
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+	return new Promise((resolve, reject) => {
+		const image = new Image();
+		image.onload = () => resolve(image);
+		image.onerror = () => reject(new Error("Clone frame failed to load."));
+		image.src = url;
+	});
+}
+
+function drawMirrored(
+	ctx: CanvasRenderingContext2D,
+	source: CanvasImageSource,
+	width: number,
+	height: number,
+) {
+	ctx.save();
+	ctx.translate(width, 0);
+	ctx.scale(-1, 1);
+	ctx.drawImage(source, 0, 0, width, height);
+	ctx.restore();
+}
+
+function drawPhotoboothGrid(ctx: CanvasRenderingContext2D, images: HTMLImageElement[], width: number, _height: number) {
+	const margin = 100;
+	const gap = 50;
+	const cellWidth = (width - margin * 2 - gap) / 2;
+	const cellHeight = Math.round(cellWidth * 9 / 16);
+
+	images.forEach((image, index) => {
+		const column = index % 2;
+		const row = Math.floor(index / 2);
+		const x = margin + column * (cellWidth + gap);
+		const y = margin + row * (cellHeight + gap);
+		drawCoverImage(ctx, image, x, y, cellWidth, cellHeight);
+		ctx.save();
+		ctx.lineWidth = 10;
+		ctx.strokeStyle = "#000000";
+		ctx.strokeRect(x, y, cellWidth, cellHeight);
+		ctx.fillStyle = ["#FFD93D", "#FF5D5D", "#4D96FF", "#6BCB77"][index] ?? "#FFD93D";
+		ctx.fillRect(x + 18, y + 18, 96, 64);
+		ctx.strokeRect(x + 18, y + 18, 96, 64);
+		ctx.fillStyle = "#000000";
+		ctx.font = "900 34px Arial";
+		ctx.fillText(String(index + 1).padStart(2, "0"), x + 40, y + 62);
+		ctx.restore();
+	});
+}
+
+function drawCloneFrame(ctx: CanvasRenderingContext2D, width: number, height: number, count: number) {
+	const inset = 52;
+	const labelWidth = 520;
+	ctx.save();
+	ctx.lineWidth = 16;
+	ctx.strokeStyle = "#000000";
+	ctx.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+	ctx.fillStyle = "#FFD93D";
+	ctx.fillRect(inset, height - inset - 108, labelWidth, 108);
+	ctx.strokeRect(inset, height - inset - 108, labelWidth, 108);
+	ctx.fillStyle = "#000000";
+	ctx.font = "900 52px Arial";
+	ctx.fillText(`FREEZE x${count}`, inset + 34, height - inset - 38);
+	ctx.fillStyle = "#FF5D5D";
+	ctx.fillRect(width - inset - 410, height - inset - 108, 410, 108);
+	ctx.strokeRect(width - inset - 410, height - inset - 108, 410, 108);
+	ctx.fillStyle = "#000000";
+	ctx.font = "900 42px Arial";
+	ctx.fillText("PHOTOBOOTH", width - inset - 374, height - inset - 40);
+	ctx.restore();
+}
+
+/** 2×3 default grid for 6 photos */
+function drawGrid6(ctx: CanvasRenderingContext2D, images: HTMLImageElement[], width: number, _height: number) {
+	const margin = 80;
+	const gap = 40;
+	const cellWidth = (width - margin * 2 - gap) / 2;
+	const cellHeight = Math.round(cellWidth * 9 / 16);
+
+	images.forEach((image, index) => {
+		const column = index % 2;
+		const row = Math.floor(index / 2);
+		const x = margin + column * (cellWidth + gap);
+		const y = margin + row * (cellHeight + gap);
+		drawCoverImage(ctx, image, x, y, cellWidth, cellHeight);
+		ctx.save();
+		ctx.lineWidth = 8;
+		ctx.strokeStyle = "#000000";
+		ctx.strokeRect(x, y, cellWidth, cellHeight);
+		const colors = ["#FFD93D", "#FF5D5D", "#4D96FF", "#6BCB77", "#FF5D5D", "#FFD93D"];
+		ctx.fillStyle = colors[index] ?? "#FFD93D";
+		ctx.fillRect(x + 14, y + 14, 76, 50);
+		ctx.strokeRect(x + 14, y + 14, 76, 50);
+		ctx.fillStyle = "#000000";
+		ctx.font = "900 28px Arial";
+		ctx.fillText(String(index + 1).padStart(2, "0"), x + 28, y + 48);
+		ctx.restore();
+	});
+}
+
+function drawDefaultFrame6(ctx: CanvasRenderingContext2D, width: number, height: number, count: number) {
+	const inset = 42;
+	ctx.save();
+	ctx.lineWidth = 14;
+	ctx.strokeStyle = "#000000";
+	ctx.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+	ctx.fillStyle = "#FFD93D";
+	ctx.fillRect(inset, height - inset - 90, 460, 90);
+	ctx.strokeRect(inset, height - inset - 90, 460, 90);
+	ctx.fillStyle = "#000000";
+	ctx.font = "900 44px Arial";
+	ctx.fillText(`FREEZE x${count}`, inset + 28, height - inset - 28);
+	ctx.fillStyle = "#6BCB77";
+	ctx.fillRect(width - inset - 380, height - inset - 90, 380, 90);
+	ctx.strokeRect(width - inset - 380, height - inset - 90, 380, 90);
+	ctx.fillStyle = "#000000";
+	ctx.font = "900 38px Arial";
+	ctx.fillText("PHOTOBOOTH", width - inset - 348, height - inset - 30);
+	ctx.restore();
+}
+
+/** Polaroid Duo: 2 photos stacked vertically with polaroid white border */
+function drawPolaroidDuo(ctx: CanvasRenderingContext2D, images: HTMLImageElement[], width: number, height: number) {
+	const bg = "#FFFDF0";
+	ctx.fillStyle = bg;
+	ctx.fillRect(0, 0, width, height);
+
+	const padH = 60;
+	const padV = 50;
+	const gapBetween = 50;
+	const bottomLabel = 90;
+	const cardWidth = width - padH * 2;
+	const cardHeight = (height - padV * 2 - gapBetween - bottomLabel * 2) / 2;
+
+	images.forEach((image, i) => {
+		const cardX = padH;
+		const cardY = padV + i * (cardHeight + bottomLabel + gapBetween);
+		const photoPad = 18;
+		const photoW = cardWidth - photoPad * 2;
+		const photoH = cardHeight - photoPad * 2;
+
+		// Card bg
+		ctx.save();
+		ctx.fillStyle = "#ffffff";
+		ctx.lineWidth = 6;
+		ctx.strokeStyle = "#000";
+		roundRect(ctx, cardX, cardY, cardWidth, cardHeight + bottomLabel, 12);
+		ctx.fill();
+		ctx.stroke();
+
+		// Photo
+		drawCoverImage(ctx, image, cardX + photoPad, cardY + photoPad, photoW, photoH);
+		ctx.lineWidth = 4;
+		ctx.strokeRect(cardX + photoPad, cardY + photoPad, photoW, photoH);
+
+		// Label area
+		const labelY = cardY + cardHeight + photoPad;
+		ctx.fillStyle = ["#FFD93D", "#FF5D5D"][i] ?? "#FFD93D";
+		const labelH = bottomLabel - photoPad;
+		ctx.fillRect(cardX + photoPad, labelY, photoW, labelH);
+		ctx.strokeRect(cardX + photoPad, labelY, photoW, labelH);
+		ctx.fillStyle = "#000";
+		ctx.font = `900 ${Math.round(labelH * 0.55)}px Arial`;
+		ctx.textAlign = "center";
+		ctx.fillText(`PHOTOBOOTH — ${String(i + 1).padStart(2, "0")}`, cardX + cardWidth / 2, labelY + labelH * 0.72);
+		ctx.textAlign = "left";
+		ctx.restore();
+	});
+}
+
+/** Film Strip: 3 photos in vertical strip with sprocket holes */
+function drawFilmStrip(ctx: CanvasRenderingContext2D, images: HTMLImageElement[], width: number, height: number) {
+	// Background: dark film
+	ctx.fillStyle = "#1a1a1a";
+	ctx.fillRect(0, 0, width, height);
+
+	const sprocketW = 40;
+	const sprocketH = 28;
+	const sprocketGap = 36;
+	const edgeW = 56;
+	const photoW = width - edgeW * 2;
+	const totalPhotoH = height - 80;
+	const gap = 28;
+	const photoH = (totalPhotoH - gap * 2) / 3;
+
+	// Draw sprocket holes on left & right
+	ctx.fillStyle = "#000";
+	const holes = Math.floor(height / (sprocketH + sprocketGap));
+	for (let i = 0; i < holes; i++) {
+		const hy = 40 + i * (sprocketH + sprocketGap);
+		for (const hx of [8, width - edgeW + 8]) {
+			ctx.fillStyle = "#000";
+			roundRect(ctx, hx, hy, sprocketW, sprocketH, 6);
+			ctx.fill();
+			ctx.strokeStyle = "#333";
+			ctx.lineWidth = 2;
+			ctx.stroke();
+		}
+	}
+
+	// Edge lines
+	ctx.strokeStyle = "#555";
+	ctx.lineWidth = 3;
+	ctx.beginPath();
+	ctx.moveTo(edgeW, 0);
+	ctx.lineTo(edgeW, height);
+	ctx.moveTo(width - edgeW, 0);
+	ctx.lineTo(width - edgeW, height);
+	ctx.stroke();
+
+	images.forEach((image, i) => {
+		const py = 40 + i * (photoH + gap);
+		drawCoverImage(ctx, image, edgeW, py, photoW, photoH);
+		ctx.save();
+		ctx.lineWidth = 4;
+		ctx.strokeStyle = "#FFD93D";
+		ctx.strokeRect(edgeW, py, photoW, photoH);
+		// Slot number
+		ctx.fillStyle = "#FFD93D";
+		ctx.font = "900 22px Arial";
+		ctx.textAlign = "right";
+		ctx.fillText(String(i + 1).padStart(2, "0"), width - edgeW - 10, py + 28);
+		ctx.textAlign = "left";
+		ctx.restore();
+	});
+
+	// Bottom label
+	ctx.fillStyle = "#FFD93D";
+	ctx.font = "900 26px Arial";
+	ctx.textAlign = "center";
+	ctx.fillText("◆ PHOTOBOOTH ◆", width / 2, height - 18);
+	ctx.textAlign = "left";
+}
+
+/** Magazine: 1 large photo top + 2 smaller below */
+function drawMagazineSplit(ctx: CanvasRenderingContext2D, images: HTMLImageElement[], width: number, height: number) {
+	ctx.fillStyle = "#FFF8E8";
+	ctx.fillRect(0, 0, width, height);
+
+	const margin = 60;
+	const gap = 30;
+	const headerH = 80;
+	const footerH = 60;
+	const innerW = width - margin * 2;
+	const bigH = Math.round((height - margin * 2 - headerH - footerH - gap * 2) * 0.55);
+	const smallH = height - margin * 2 - headerH - footerH - bigH - gap * 2;
+	const smallW = (innerW - gap) / 2;
+
+	// Header bar
+	ctx.fillStyle = "#FF5D5D";
+	ctx.fillRect(margin, margin, innerW, headerH);
+	ctx.lineWidth = 6;
+	ctx.strokeStyle = "#000";
+	ctx.strokeRect(margin, margin, innerW, headerH);
+	ctx.fillStyle = "#fff";
+	ctx.font = "900 44px Arial";
+	ctx.textAlign = "center";
+	ctx.fillText("◆  PHOTOBOOTH  ◆", width / 2, margin + 56);
+	ctx.textAlign = "left";
+
+	// Big photo
+	const bigY = margin + headerH + gap;
+	if (images[0]) {
+		drawCoverImage(ctx, images[0], margin, bigY, innerW, bigH);
+		ctx.lineWidth = 8;
+		ctx.strokeStyle = "#000";
+		ctx.strokeRect(margin, bigY, innerW, bigH);
+	}
+
+	// Small photos row
+	const smallY = bigY + bigH + gap;
+	[images[1], images[2]].forEach((image, i) => {
+		if (!image) return;
+		const sx = margin + i * (smallW + gap);
+		drawCoverImage(ctx, image, sx, smallY, smallW, smallH);
+		ctx.lineWidth = 6;
+		ctx.strokeStyle = "#000";
+		ctx.strokeRect(sx, smallY, smallW, smallH);
+		// Corner accent
+		ctx.fillStyle = ["#FFD93D", "#4D96FF"][i] ?? "#FFD93D";
+		ctx.fillRect(sx + 12, smallY + 12, 60, 40);
+		ctx.strokeRect(sx + 12, smallY + 12, 60, 40);
+		ctx.fillStyle = "#000";
+		ctx.font = "900 22px Arial";
+		ctx.fillText(String(i + 2).padStart(2, "0"), sx + 22, smallY + 38);
+	});
+
+	// Footer
+	const footerY = smallY + smallH + gap;
+	ctx.fillStyle = "#FFD93D";
+	ctx.fillRect(margin, footerY, innerW, footerH);
+	ctx.lineWidth = 6;
+	ctx.strokeStyle = "#000";
+	ctx.strokeRect(margin, footerY, innerW, footerH);
+	ctx.fillStyle = "#000";
+	ctx.font = "900 32px Arial";
+	ctx.textAlign = "center";
+	ctx.fillText(`GesturePop • ${new Date().getFullYear()}`, width / 2, footerY + 42);
+	ctx.textAlign = "left";
+}
+
+function roundRect(
+	ctx: CanvasRenderingContext2D,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	r: number,
+) {
+	ctx.beginPath();
+	ctx.moveTo(x + r, y);
+	ctx.lineTo(x + w - r, y);
+	ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+	ctx.lineTo(x + w, y + h - r);
+	ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+	ctx.lineTo(x + r, y + h);
+	ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+	ctx.lineTo(x, y + r);
+	ctx.quadraticCurveTo(x, y, x + r, y);
+	ctx.closePath();
+}
+
+function drawCoverImage(
+	ctx: CanvasRenderingContext2D,
+	image: HTMLImageElement,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+) {
+	const imageRatio = image.naturalWidth / image.naturalHeight;
+	const targetRatio = width / height;
+	const sourceWidth = imageRatio > targetRatio ? image.naturalHeight * targetRatio : image.naturalWidth;
+	const sourceHeight = imageRatio > targetRatio ? image.naturalHeight : image.naturalWidth / targetRatio;
+	const sourceX = (image.naturalWidth - sourceWidth) / 2;
+	const sourceY = (image.naturalHeight - sourceHeight) / 2;
+	ctx.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
+}
+
+function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+	ctx.beginPath();
+	ctx.moveTo(x, y + size);
+	ctx.bezierCurveTo(x - size * 2.5, y - size, x - size, y - size * 2.5, x, y - size);
+	ctx.bezierCurveTo(x + size, y - size * 2.5, x + size * 2.5, y - size, x, y + size);
+	ctx.fill();
+}
+
+function drawFlower(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+	const originalFill = ctx.fillStyle;
+	for (let index = 0; index < 6; index += 1) {
+		const angle = (Math.PI * 2 * index) / 6;
+		ctx.beginPath();
+		ctx.arc(x + Math.cos(angle) * size, y + Math.sin(angle) * size, size, 0, Math.PI * 2);
+		ctx.fill();
+		ctx.stroke();
+	}
+	ctx.fillStyle = "#FFD93D";
+	ctx.beginPath();
+	ctx.arc(x, y, size * 0.9, 0, Math.PI * 2);
+	ctx.fill();
+	ctx.stroke();
+	ctx.fillStyle = originalFill;
+}
+
+function drawButterfly(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+	ctx.beginPath();
+	ctx.ellipse(x - size, y, size * 1.2, size * 1.8, -0.45, 0, Math.PI * 2);
+	ctx.ellipse(x + size, y, size * 1.2, size * 1.8, 0.45, 0, Math.PI * 2);
+	ctx.fill();
+	ctx.stroke();
 }

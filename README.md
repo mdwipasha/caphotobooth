@@ -38,6 +38,20 @@ Output statis Astro kompatibel dengan Vercel, Cloudflare Pages, dan Netlify. Tid
 - Swipe Left/Right: previous/next effect
 - Circle Motion: portal
 
+## Freeze & Clone
+
+Gunakan tombol `Freeze Clone` untuk membuat hasil photobooth 4-grid. Aplikasi akan countdown, mengambil 4 pose berurutan, memberi flash setiap frame, lalu menggabungkan semuanya ke satu PNG berbingkai di gallery.
+
+Tips hasil terbaik:
+
+- Ganti pose setiap flash.
+- Atur jeda antar foto lewat `Clone Delay` dari settings panel.
+- Mirror mode ikut diterapkan ke video dan canvas effect saat export.
+
+## Effect Toggle
+
+Setiap effect di panel `Effects` punya status `ON/OFF`. Effect yang `OFF` tidak bisa dipilih dan tidak akan dirender, termasuk ketika gesture otomatis mencoba memicunya.
+
 ## Architecture
 
 - `src/components/PhotoboothApp.tsx`: React island utama
